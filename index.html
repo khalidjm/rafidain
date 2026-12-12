@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1f4e9c">
@@ -163,6 +163,17 @@ document.addEventListener('pointerdown',unlock,true);document.addEventListener('
 const muteUi=()=>{$('mute').textContent=muted?'الصوت: مطفي':'الصوت: شغّال';$('mute').setAttribute('aria-pressed',muted)};
 $('mute').onclick=()=>{muted=!muted;try{localStorage.setItem(K+'-mute',muted?'1':'0')}catch(e){}muteUi();sfx('tap')};
 muteUi();
+// iOS Safari ignores user-scalable=no, so block pinch and double-tap zoom by hand.
+// A second tap within 350ms would zoom: cancel it and fire the click ourselves so fast buying still works.
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+let lastTouch=0;
+document.addEventListener('touchend',e=>{
+ const now=e.timeStamp;
+ if(now-lastTouch<350&&e.cancelable){e.preventDefault();const b=e.target.closest&&e.target.closest('button');if(b&&!b.disabled)b.click()}
+ lastTouch=now;
+},{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 function ui(){
  $('lv').textContent=S.lv;$('gd').textContent=Math.floor(S.gold);
  $('buy').textContent='شراء جندي'+(recruitLv()>1?' مستوى '+recruitLv():'')+' — '+price()+' ذهب';
