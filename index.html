@@ -32,11 +32,20 @@ button:disabled{opacity:.45;cursor:default}
 #msg{min-height:1.6em;margin:10px 0 0;font-weight:700;text-align:center}
 .help{background:var(--card);border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
 .help p{margin:4px 0}
+#hud{align-items:center}
+#mute{background:#ffffff22;min-height:44px;padding:0 12px;font-size:14px;font-weight:400}
+#ask{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:9}
+#ask[hidden]{display:none}
+.box{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;width:100%;max-width:340px;border-top:6px solid var(--gold)}
+.box h2{font:700 24px/1.2 "Reem Kufi",Tajawal,sans-serif;margin:0 0 8px}
+.box p{margin:0 0 16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+#yes{background:#8a5a12}#no{background:#6b6257}
 #reset{display:block;margin:14px auto 0;background:none;color:var(--ink);text-decoration:underline;font-weight:400;min-height:44px}
 </style>
 </head>
 <body>
-<header><h1>سيوف الرافدين</h1><div id="hud"><span>المرحلة <b id="lv">1</b></span><span>الذهب <b id="gd">0</b></span></div></header>
+<header><h1>سيوف الرافدين</h1><div id="hud"><span>المرحلة <b id="lv">1</b></span><span>الذهب <b id="gd">0</b></span><button id="mute" aria-pressed="false">الصوت: شغّال</button></div></header>
 <main>
 <canvas id="c" width="400" height="600" aria-label="ساحة المعركة"></canvas>
 <p id="msg" role="status"></p>
@@ -52,6 +61,7 @@ button:disabled{opacity:.45;cursor:default}
 <p>كل 5 مراحل أكو <b>زعيم</b>، وكل 15 مرحلة الجنود الجدد يجون بمستوى أعلى.</p>
 </div>
 <button id="reset">لعبة جديدة</button>
+<div id="ask" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="askT"><h2 id="askT"></h2><p id="askP"></p><div class="row"><button id="yes">طوّر</button><button id="no">لا</button></div></div></div>
 </main>
 <script>{
 const T={
@@ -102,6 +112,51 @@ function enemies(lv){
 
 let B=null,drag=null,pops=[],last=0;
 const msg=t=>$('msg').textContent=t;
+// --- sound: synthesized with Web Audio, so there are no sound files to load
+const AC=globalThis.AudioContext||globalThis.webkitAudioContext;let ac=null,noiseBuf=null,lastHit=0;
+let muted=false;try{muted=localStorage.getItem(K+'-mute')==='1'}catch(e){}
+function tone(f,d,type,v,f2,at){
+ const t=ac.currentTime+(at||0),o=ac.createOscillator(),g=ac.createGain();
+ o.type=type||'square';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2||f,t+d);
+ g.gain.setValueAtTime(v||.08,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+ o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+d+.02);
+}
+function noise(d,v,f){
+ if(!noiseBuf){noiseBuf=ac.createBuffer(1,ac.sampleRate*.3,ac.sampleRate);const a=noiseBuf.getChannelData(0);for(let k=0;k<a.length;k++)a[k]=Math.random()*2-1}
+ const t=ac.currentTime,n=ac.createBufferSource(),bp=ac.createBiquadFilter(),g=ac.createGain();
+ n.buffer=noiseBuf;bp.type='bandpass';bp.frequency.value=f||1200;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+ n.connect(bp);bp.connect(g);g.connect(ac.destination);n.start(t);n.stop(t+d);
+}
+const notes=(fs,step,type,v)=>fs.forEach((f,k)=>tone(f,step*1.6,type,v,f,k*step));
+const SFX={
+ tap:()=>tone(700,.05,'sine',.05),
+ buy:()=>tone(520,.09,'square',.05,820),
+ merge:()=>{tone(440,.1,'triangle',.12,660);tone(660,.14,'triangle',.12,990,.08)},
+ sell:()=>tone(620,.14,'sine',.08,280),
+ hero:()=>notes([392,494,587,784],.09,'triangle',.1),
+ up:()=>notes([523,659,784,1047],.07,'square',.06),
+ horn:()=>{tone(196,.45,'sawtooth',.05,233);tone(294,.45,'sawtooth',.03,349,.05)},
+ spear:()=>noise(.06,.12,900),
+ archer:()=>tone(1100,.07,'sine',.035,1700),
+ mage:()=>tone(320,.18,'sawtooth',.04,90),
+ lion:()=>{tone(120,.5,'sawtooth',.09,70);noise(.4,.1,300)},
+ hunter:()=>[0,.05,.1,.15].forEach(k=>tone(1300,.06,'sine',.03,1900,k)),
+ moon:()=>notes([880,1175,1320],.08,'sine',.07),
+ win:()=>notes([523,659,784,1047],.12,'square',.06),
+ lose:()=>notes([392,311,262],.18,'triangle',.09),
+ no:()=>tone(170,.16,'square',.05,120)
+};
+// troops hit many times a second; cap the hits so the mix stays readable
+function sfx(name,hit){
+ if(muted||!ac)return;
+ if(hit){if(ac.currentTime-lastHit<.07)return;lastHit=ac.currentTime}
+ try{SFX[name]()}catch(e){}
+}
+const unlock=()=>{if(!AC)return;if(!ac)ac=new AC();if(ac.state==='suspended')ac.resume()};
+document.addEventListener('pointerdown',unlock,true);document.addEventListener('keydown',unlock,true);
+const muteUi=()=>{$('mute').textContent=muted?'الصوت: مطفي':'الصوت: شغّال';$('mute').setAttribute('aria-pressed',muted)};
+$('mute').onclick=()=>{muted=!muted;try{localStorage.setItem(K+'-mute',muted?'1':'0')}catch(e){}muteUi();sfx('tap')};
+muteUi();
 function ui(){
  $('lv').textContent=S.lv;$('gd').textContent=Math.floor(S.gold);
  $('buy').textContent='شراء جندي'+(recruitLv()>1?' مستوى '+recruitLv():'')+' — '+price()+' ذهب';
@@ -114,31 +169,45 @@ const freeHeroes=()=>HEROES.filter(h=>!S.grid.some(u=>u&&u.t===h));
 $('hero').onclick=()=>{
  const i=S.grid.indexOf(null),f=freeHeroes();
  if(i<0)return msg('الساحة مليانة، ادمج جنود حتى تفضّي مكان');
- if(S.gold<HERO_PRICE)return msg('تحتاج '+HERO_PRICE+' ذهب حتى تستدعي بطل');
+ if(S.gold<HERO_PRICE){sfx('no');return msg('تحتاج '+HERO_PRICE+' ذهب حتى تستدعي بطل')}
  S.gold-=HERO_PRICE;const t=f[Math.floor(Math.random()*f.length)];
- S.grid[i]={t,l:1};pops.push({i,ttl:.6});msg('انضم لجيشك: '+T[t].name);save();ui();
+ S.grid[i]={t,l:1};pops.push({i,ttl:.6});sfx('hero');msg('انضم لجيشك: '+T[t].name);save();ui();
 };
+let asking=-1;
+function askUpgrade(i){
+ const u=S.grid[i],cost=heroUp(u.l);
+ if(S.gold<cost){sfx('no');return msg('تطوير '+T[u.t].name+' يحتاج '+cost+' ذهب، وعندك '+Math.floor(S.gold))}
+ asking=i;sfx('tap');
+ $('askT').textContent='تطوير '+T[u.t].name+'؟';
+ $('askP').textContent='من مستوى '+u.l+' إلى مستوى '+(u.l+1)+' (أقوى بـ 80%). الكلفة '+cost+' ذهب، ويبقى عندك '+Math.floor(S.gold-cost)+'.';
+ $('ask').hidden=false;$('yes').focus();
+}
+const closeAsk=()=>{asking=-1;$('ask').hidden=true};
+$('yes').onclick=()=>{const i=asking;closeAsk();if(i>=0&&S.grid[i])upgradeHero(i)};
+$('no').onclick=closeAsk;
+$('ask').onclick=e=>{if(e.target===$('ask'))closeAsk()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&asking>=0)closeAsk()});
 function upgradeHero(i){
  const u=S.grid[i],cost=heroUp(u.l);
  if(S.gold<cost)return msg('تطوير '+T[u.t].name+' يحتاج '+cost+' ذهب');
- S.gold-=cost;u.l++;pops.push({i,ttl:.6});msg(T[u.t].name+(T[u.t].f?' صارت':' صار')+' مستوى '+u.l);save();ui();
+ S.gold-=cost;u.l++;pops.push({i,ttl:.6});sfx('up');msg(T[u.t].name+(T[u.t].f?' صارت':' صار')+' مستوى '+u.l);save();ui();
 }
 
 $('buy').onclick=()=>{
  const i=S.grid.indexOf(null);
  if(i<0)return msg('الساحة مليانة، ادمج جنود حتى تفضّي مكان');
- if(S.gold<price())return msg('ما عندك ذهب كافي، قاتل حتى تربح');
+ if(S.gold<price()){sfx('no');return msg('ما عندك ذهب كافي، قاتل حتى تربح')}
  S.gold-=price();
  const types=unlocked(S.lv);
  S.grid[i]={t:types[Math.floor(Math.random()*types.length)],l:recruitLv()};
- pops.push({i,ttl:.4});msg('');save();ui();
+ pops.push({i,ttl:.4});sfx('buy');msg('');save();ui();
 };
 
 $('fight').onclick=()=>{
- if(!S.grid.some(Boolean))return msg('اشتري جنود أول');
+ if(!S.grid.some(Boolean)){sfx('no');return msg('اشتري جنود أول')}
  const mk=(u,i,side)=>{const[x,y]=cellXY(i,side),m=mult(u.l)*(u.boss?5:1);
   return{...u,side,x,y,hp:T[u.t].hp*m,max:T[u.t].hp*m,dmg:T[u.t].dmg*mult(u.l)*(u.boss?1.3:1),cd:Math.random()*.4,sk:T[u.t].every||0,stun:0,r:rad(u)}};
- B={u:[...S.grid.map((u,i)=>u&&mk(u,i,0)).filter(Boolean),...enemies(S.lv).map(e=>mk(e,e.i,1))],fx:[],done:0};
+ B={u:[...S.grid.map((u,i)=>u&&mk(u,i,0)).filter(Boolean),...enemies(S.lv).map(e=>mk(e,e.i,1))],fx:[],done:0};sfx('horn');
  msg('');ui();
 };
 
@@ -152,14 +221,14 @@ function step(dt){
   if(t.skill&&(a.sk-=dt)<=0){
    a.sk=t.every;
    const col=t.skill(a,B.u.filter(b=>b.hp>0&&b.side!==a.side),B.u.filter(b=>b.hp>0&&b.side===a.side));
-   B.fx.push({a:[a.x,a.y],b:[a.x,a.y],t:'skill',col,ttl:.5});
+   B.fx.push({a:[a.x,a.y],b:[a.x,a.y],t:'skill',col,ttl:.5});sfx(a.t);
   }
   if(d>t.rng+a.r+tg.r){a.x+=(tg.x-a.x)/d*t.spd*dt;a.y+=(tg.y-a.y)/d*t.spd*dt}
   else if(a.cd<=0){
    a.cd=t.cd;
    const hit=t.aoe?B.u.filter(b=>b.hp>0&&b.side!==a.side&&Math.hypot(b.x-tg.x,b.y-tg.y)<t.aoe):[tg];
    for(const b of hit)b.hp-=a.dmg;
-   B.fx.push({a:[a.x,a.y],b:[tg.x,tg.y],t:a.t,ttl:.25});
+   B.fx.push({a:[a.x,a.y],b:[tg.x,tg.y],t:a.t,ttl:.25});sfx(T[a.t].hero?(a.t==='lion'?'spear':'archer'):a.t,1);
   }
  }
  const al=B.u.filter(u=>u.hp>0);
@@ -171,8 +240,8 @@ function step(dt){
  if(!has(1)||!has(0)){
   const win=!has(1);B.done=1;
   setTimeout(()=>{
-   if(win){const g=reward(S.lv);S.gold+=g;S.lv++;msg('انتصرت! +'+g+' ذهب')}
-   else{const g=Math.round(reward(S.lv)*LOSS_SHARE);S.gold+=g;msg('خسرت، بس أخذت '+g+' ذهب. قوّي جيشك وارجع قاتل')}
+   if(win){const g=reward(S.lv);S.gold+=g;S.lv++;sfx('win');msg('انتصرت! +'+g+' ذهب')}
+   else{const g=Math.round(reward(S.lv)*LOSS_SHARE);S.gold+=g;sfx('lose');msg('خسرت، بس أخذت '+g+' ذهب. قوّي جيشك وارجع قاتل')}
    B=null;save();ui();
   },1100);
  }
@@ -275,14 +344,14 @@ cv.onpointercancel=()=>drag=null;
 cv.onpointerup=e=>{
  if(!drag)return;const[x,y]=pos(e),j=cellAt(x,y),{i,moved}=drag,g=S.grid;drag=null;
  // only a real tap upgrades; a drag that wanders off and comes back to its own cell does nothing
- if(j===i&&T[g[i].t].hero&&!moved)return upgradeHero(i);
+ if(j===i&&T[g[i].t].hero&&!moved)return askUpgrade(i);
  if(y<SELL_Y){
-  if(T[g[i].t].hero)return msg('الأبطال ما ينباعون');
-  const v=sellValue(g[i]);S.gold+=v;msg('بعت '+T[g[i].t].name+' بـ '+v+' ذهب');g[i]=null;save();ui();return;
+  if(T[g[i].t].hero){sfx('no');return msg('الأبطال ما ينباعون')}
+  const v=sellValue(g[i]);S.gold+=v;sfx('sell');msg('بعت '+T[g[i].t].name+' بـ '+v+' ذهب');g[i]=null;save();ui();return;
  }
  if(j<0||j===i)return;
  const m=merge(g[i],g[j]);
- if(m){g[j]=m;g[i]=null;pops.push({i:j,ttl:.4});msg(T[m.t].name+' صار مستوى '+m.l)}else[g[i],g[j]]=[g[j],g[i]];
+ if(m){g[j]=m;g[i]=null;pops.push({i:j,ttl:.4});sfx('merge');msg(T[m.t].name+' صار مستوى '+m.l)}else[g[i],g[j]]=[g[j],g[i]];
  save();
 };
 
