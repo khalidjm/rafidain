@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f4e9c">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="سيوف الرافدين">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>سيوف الرافدين</title>
+<meta name="claude:search" content="لعبة استراتيجية عربية بطابع بلاد الرافدين: تشتري جنود وتدمج كل اثنين متشابهين حتى يصيرون أقوى، تشوف جيش العدو، وبعدين تبدي معركة تلقائية. Merge auto-battler strategy game with lapis-blue and clay-red armies on a desert field, levels and boss fights every five stages.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@700&family=Tajawal:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efd9a8,#1b140d);--ink:light-dark(#2a1a0c,#f3e3c0);--card:light-dark(#f8ead0,#2a2016);--lapis:#1f4e9c;--clay:#a8321e;--gold:#e2a52b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Tajawal,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--lapis);color:#f8ead0;padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 14px calc(16px + env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;border-bottom:6px solid var(--gold)}
+h1{font:700 34px/1.05 "Reem Kufi",Tajawal,sans-serif;margin:0}
+#hud{display:flex;gap:16px;font-size:17px}
+#hud b{color:var(--gold);font-size:22px}
+main{max-width:500px;margin:0 auto;padding:14px 16px calc(28px + env(safe-area-inset-bottom))}
+canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:14px;touch-action:none;box-shadow:0 6px 24px #0004;background:#d9b77a}
+#ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
+button{font:700 17px Tajawal,sans-serif;min-height:52px;border:0;border-radius:12px;cursor:pointer;color:#fff}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+#buy{background:var(--lapis)}#fight{background:var(--clay)}#hero{background:#8a5a12;grid-column:1/-1}
+#msg{min-height:1.6em;margin:10px 0 0;font-weight:700;text-align:center}
+.help{background:var(--card);border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
+.help p{margin:4px 0}
+#reset{display:block;margin:14px auto 0;background:none;color:var(--ink);text-decoration:underline;font-weight:400;min-height:44px}
+</style>
+</head>
+<body>
+<header><h1>سيوف الرافدين</h1><div id="hud"><span>المرحلة <b id="lv">1</b></span><span>الذهب <b id="gd">0</b></span></div></header>
+<main>
+<canvas id="c" width="400" height="600" aria-label="ساحة المعركة"></canvas>
+<p id="msg" role="status"></p>
+<div id="ctl"><button id="buy">شراء جندي</button><button id="fight">قتال</button><button id="hero">استدعاء بطل</button></div>
+<div class="help">
+<p><b>اسحب</b> جنديين من نفس النوع والمستوى فوق بعض حتى يندمجون ويصيرون مستوى أعلى.</p>
+<p><b>رتّب</b> الرمّاحة قدّام، والرماة والكهنة ورا. الكاهن يضرب مجموعة (ينفتح بالمرحلة 4).</p>
+<p><b>بيع</b> أي جندي بسحبه فوق النهر، حتى تفضّي مكان.</p>
+<p style="margin-top:10px"><b>الأبطال</b> (اضغط على البطل حتى تطوّره):</p>
+<p><b>أسد بابل</b>: يتحمل الضرب، وكل 6 ثواني يزأر ويشلّ الأعداء القريبين.</p>
+<p><b>صيّادة القصب</b>: كل 7 ثواني تمطر سهام على كل الأعداء.</p>
+<p><b>كاهنة القمر</b>: كل 5 ثواني تشافي كل جيشك.</p>
+<p>كل 5 مراحل أكو <b>زعيم</b>، وكل 15 مرحلة الجنود الجدد يجون بمستوى أعلى.</p>
+</div>
+<button id="reset">لعبة جديدة</button>
+</main>
+<script>{
+const T={
+ spear:{name:'رمّاح',hp:130,dmg:14,rng:4,spd:45,cd:.8},
+ archer:{name:'رامي',hp:65,dmg:11,rng:150,spd:38,cd:1},
+ mage:{name:'كاهن',hp:55,dmg:9,rng:120,spd:34,cd:1.7,aoe:48},
+ lion:{name:'أسد بابل',hero:1,hp:420,dmg:22,rng:4,spd:40,cd:1,every:6,skill(a,foes){for(const b of foes)if(Math.hypot(b.x-a.x,b.y-a.y)<75)b.stun=1.5;return'#e2a52b'}},
+ hunter:{name:'صيّادة القصب',hero:1,f:1,hp:170,dmg:24,rng:170,spd:38,cd:.9,every:7,skill(a,foes){for(const b of foes)b.hp-=a.dmg*1.2;return'#9fe08a'}},
+ moon:{name:'كاهنة القمر',hero:1,f:1,hp:160,dmg:10,rng:130,spd:34,cd:1.2,every:5,skill(a,foes,mates){for(const b of mates)b.hp=Math.min(b.max,b.hp+b.max*.2);return'#bfe6ff'}}
+};
+const HEROES=['lion','hunter','moon'],MAGE_LV=4,unlocked=lv=>lv>=MAGE_LV?['spear','archer','mage']:['spear','archer'];
+console.assert((()=>{const m={hp:50,max:100},f={x:0,y:0};T.moon.skill({},[],[m]);T.lion.skill({x:0,y:0},[f]);return m.hp===70&&f.stun===1.5})(),'hero skills');
+const W=400,H=600,COLS=5,ROWS=3,CW=80,CH=60,PY=375,EY=45,K='rafidain-v1';
+const LAPIS='#1f4e9c',CLAY='#a8321e',GOLD='#e2a52b';
+const cv=document.getElementById('c'),c=cv.getContext('2d'),$=id=>document.getElementById(id);
+const fresh=()=>({lv:1,gold:30,grid:Array(15).fill(null)});
+let S=fresh();
+try{const s=JSON.parse(localStorage.getItem(K));if(s&&Array.isArray(s.grid))S=s}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+// recruits arrive at a higher level every TIER_EVERY stages so the grid doesn't clog with level-1 leftovers
+const TIER_EVERY=15,recruitLv=()=>1+Math.floor((S.lv-1)/TIER_EVERY),price=()=>(10+S.lv*2)*2**(recruitLv()-1);
+const mult=l=>1.8**(l-1);
+const merge=(a,b)=>a&&b&&a.t===b.t&&a.l===b.l?{t:a.t,l:a.l+1}:null;
+console.assert(merge({t:'spear',l:1},{t:'spear',l:1}).l===2&&!merge({t:'spear',l:1},{t:'archer',l:1})&&!merge({t:'spear',l:1},{t:'spear',l:2}),'merge rule');
+// enemy front row (row 0) sits nearest the middle, so enemy rows are drawn bottom-up
+const cellXY=(i,side)=>{const col=i%COLS,row=Math.floor(i/COLS);return[col*CW+CW/2,side?EY+(ROWS-1-row)*CH+CH/2:PY+row*CH+CH/2]};
+
+const reward=lv=>15+lv*6,LOSS_SHARE=.4,RATIO_EASY=.4,EASY_UNTIL=5,BALANCED_AT=16,RATIO_MAX=1.05,BOSS_EXTRA=1;
+// army value a simulated player reaches at stages 0,10,…,100, nudged so every band plays equally hard (grows faster late as heroes and recruit tiers compound)
+const EXP=[0,23,56,92,132,198,258,440,716,1130,1760];
+const expected=lv=>{if(lv>=100)return EXP[10]*1.045**(lv-100);const k=Math.floor(lv/10);return EXP[k]+(EXP[k+1]-EXP[k])*(lv-k*10)/10};
+const ratio=lv=>Math.min(RATIO_MAX,RATIO_EASY+Math.max(0,lv-EASY_UNTIL)*(RATIO_MAX-RATIO_EASY)/(BALANCED_AT-EASY_UNTIL));
+function enemies(lv){
+ let seed=lv*7919;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+ const types=unlocked(lv),out=[],off=Math.floor(rnd()*types.length);
+ // expected(lv): army value a player has at this stage, measured by simulation; enemy gets ratio(lv) of it
+ let budget=Math.max(1,expected(lv)*ratio(lv));
+ if(lv%5===0){budget*=BOSS_EXTRA;const bl=Math.max(1,Math.floor(Math.log2(budget*.4/5))+1);out.push({t:'spear',l:bl,boss:1});budget-=5*2**(bl-1)}
+ const L=Math.max(1,Math.floor(Math.log2(budget/8))+1);
+ while(budget>=1&&out.length<15){
+  const l=Math.max(1,Math.min(L,Math.floor(Math.log2(budget))+1));
+  out.push({t:types[(out.length+off)%types.length],l});budget-=2**(l-1);
+ }
+ out.sort((a,b)=>(b.boss|0)-(a.boss|0)||(a.t==='spear'?0:1)-(b.t==='spear'?0:1));
+ const order=[2,1,3,0,4,7,6,8,5,9,12,11,13,10,14];
+ return out.map((u,k)=>({...u,i:order[k]}));
+}
+
+let B=null,drag=null,pops=[],last=0;
+const msg=t=>$('msg').textContent=t;
+function ui(){
+ $('lv').textContent=S.lv;$('gd').textContent=Math.floor(S.gold);
+ $('buy').textContent='شراء جندي'+(recruitLv()>1?' مستوى '+recruitLv():'')+' — '+price()+' ذهب';
+ const left=freeHeroes().length;
+ $('hero').textContent=left?'استدعاء بطل — '+HERO_PRICE+' ذهب':'كل الأبطال عندك — اضغط على بطل حتى تطوّره';
+ $('buy').disabled=$('fight').disabled=$('reset').disabled=!!B;$('hero').disabled=!!B||!left;
+}
+const HERO_PRICE=60,heroUp=l=>50*l*l,rad=u=>(u.boss?22:T[u.t].hero?17:12)+u.l*2.4;
+const freeHeroes=()=>HEROES.filter(h=>!S.grid.some(u=>u&&u.t===h));
+$('hero').onclick=()=>{
+ const i=S.grid.indexOf(null),f=freeHeroes();
+ if(i<0)return msg('الساحة مليانة، ادمج جنود حتى تفضّي مكان');
+ if(S.gold<HERO_PRICE)return msg('تحتاج '+HERO_PRICE+' ذهب حتى تستدعي بطل');
+ S.gold-=HERO_PRICE;const t=f[Math.floor(Math.random()*f.length)];
+ S.grid[i]={t,l:1};pops.push({i,ttl:.6});msg('انضم لجيشك: '+T[t].name);save();ui();
+};
+function upgradeHero(i){
+ const u=S.grid[i],cost=heroUp(u.l);
+ if(S.gold<cost)return msg('تطوير '+T[u.t].name+' يحتاج '+cost+' ذهب');
+ S.gold-=cost;u.l++;pops.push({i,ttl:.6});msg(T[u.t].name+(T[u.t].f?' صارت':' صار')+' مستوى '+u.l);save();ui();
+}
+
+$('buy').onclick=()=>{
+ const i=S.grid.indexOf(null);
+ if(i<0)return msg('الساحة مليانة، ادمج جنود حتى تفضّي مكان');
+ if(S.gold<price())return msg('ما عندك ذهب كافي، قاتل حتى تربح');
+ S.gold-=price();
+ const types=unlocked(S.lv);
+ S.grid[i]={t:types[Math.floor(Math.random()*types.length)],l:recruitLv()};
+ pops.push({i,ttl:.4});msg('');save();ui();
+};
+
+$('fight').onclick=()=>{
+ if(!S.grid.some(Boolean))return msg('اشتري جنود أول');
+ const mk=(u,i,side)=>{const[x,y]=cellXY(i,side),m=mult(u.l)*(u.boss?5:1);
+  return{...u,side,x,y,hp:T[u.t].hp*m,max:T[u.t].hp*m,dmg:T[u.t].dmg*mult(u.l)*(u.boss?1.3:1),cd:Math.random()*.4,sk:T[u.t].every||0,stun:0,r:rad(u)}};
+ B={u:[...S.grid.map((u,i)=>u&&mk(u,i,0)).filter(Boolean),...enemies(S.lv).map(e=>mk(e,e.i,1))],fx:[],done:0};
+ msg('');ui();
+};
+
+function step(dt){
+ for(const a of B.u){
+  if(a.hp<=0)continue;const t=T[a.t];let tg=null,d=1e9;
+  for(const b of B.u)if(b.hp>0&&b.side!==a.side){const e=Math.hypot(b.x-a.x,b.y-a.y);if(e<d){d=e;tg=b}}
+  if(!tg)continue;
+  if(a.stun>0){a.stun-=dt;continue}
+  a.cd-=dt;
+  if(t.skill&&(a.sk-=dt)<=0){
+   a.sk=t.every;
+   const col=t.skill(a,B.u.filter(b=>b.hp>0&&b.side!==a.side),B.u.filter(b=>b.hp>0&&b.side===a.side));
+   B.fx.push({a:[a.x,a.y],b:[a.x,a.y],t:'skill',col,ttl:.5});
+  }
+  if(d>t.rng+a.r+tg.r){a.x+=(tg.x-a.x)/d*t.spd*dt;a.y+=(tg.y-a.y)/d*t.spd*dt}
+  else if(a.cd<=0){
+   a.cd=t.cd;
+   const hit=t.aoe?B.u.filter(b=>b.hp>0&&b.side!==a.side&&Math.hypot(b.x-tg.x,b.y-tg.y)<t.aoe):[tg];
+   for(const b of hit)b.hp-=a.dmg;
+   B.fx.push({a:[a.x,a.y],b:[tg.x,tg.y],t:a.t,ttl:.25});
+  }
+ }
+ const al=B.u.filter(u=>u.hp>0);
+ for(const a of al)for(const b of al){if(a===b)continue;const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)||1,o=a.r+b.r-d;if(o>0){a.x+=dx/d*o*.5;a.y+=dy/d*o*.5}}
+ for(const a of al){a.x=Math.max(a.r,Math.min(W-a.r,a.x));a.y=Math.max(a.r,Math.min(H-a.r,a.y))}
+ B.fx=B.fx.filter(f=>(f.ttl-=dt)>0);
+ if(B.done)return;
+ const has=s=>al.some(u=>u.side===s);
+ if(!has(1)||!has(0)){
+  const win=!has(1);B.done=1;
+  setTimeout(()=>{
+   if(win){const g=reward(S.lv);S.gold+=g;S.lv++;msg('انتصرت! +'+g+' ذهب')}
+   else{const g=Math.round(reward(S.lv)*LOSS_SHARE);S.gold+=g;msg('خسرت، بس أخذت '+g+' ذهب. قوّي جيشك وارجع قاتل')}
+   B=null;save();ui();
+  },1100);
+ }
+}
+
+function ell(x,y,rx,ry){c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fill()}
+function drawUnit(u,x,y,r,side){
+ c.save();c.translate(x,y);if(side)c.scale(1,-1);
+ c.fillStyle='rgba(0,0,0,.22)';ell(0,r*.95,r,r*.32);
+ const hero=T[u.t].hero;
+ if(hero){c.fillStyle=u.t==='moon'?'#e8eef8':'#b8860b';c.beginPath();c.moveTo(-r*.95,r*.95);c.lineTo(r*.95,r*.95);c.lineTo(r*.4,-r*.35);c.lineTo(-r*.4,-r*.35);c.fill()}
+ c.fillStyle=side?CLAY:LAPIS;c.beginPath();c.moveTo(-r*.85,r*.9);c.lineTo(r*.85,r*.9);c.lineTo(r*.5,-r*.15);c.lineTo(-r*.5,-r*.15);c.fill();
+ c.fillStyle=GOLD;c.fillRect(-r*.55,r*.3,r*1.1,r*.12);
+ c.fillStyle='#c68b59';ell(0,-r*.5,r*.42,r*.42);
+ c.lineCap='round';
+ if(u.t==='spear'){
+  c.fillStyle='#8d97a6';c.beginPath();c.arc(0,-r*.55,r*.46,Math.PI,0);c.fill();
+  c.strokeStyle='#6b4a2a';c.lineWidth=r*.14;c.beginPath();c.moveTo(r*.85,r*.9);c.lineTo(r*.85,-r*1.3);c.stroke();
+  c.fillStyle='#c9d3e0';c.beginPath();c.moveTo(r*.85,-r*1.7);c.lineTo(r*.65,-r*1.25);c.lineTo(r*1.05,-r*1.25);c.fill();
+  c.fillStyle='#7a5530';ell(-r*.8,r*.25,r*.35,r*.5);
+ }else if(u.t==='archer'){
+  c.fillStyle='#3d7a3a';c.fillRect(-r*.45,-r*.75,r*.9,r*.16);
+  c.strokeStyle='#6b4a2a';c.lineWidth=r*.12;c.beginPath();c.arc(r*.55,-r*.1,r*.75,-1.2,1.2);c.stroke();
+  c.strokeStyle='#eee';c.lineWidth=1;c.beginPath();c.moveTo(r*.83,-r*.8);c.lineTo(r*.83,r*.6);c.stroke();
+ }else if(u.t==='lion'){
+  c.fillStyle='#c46a1c';ell(0,-r*.5,r*.62,r*.6);c.fillStyle='#c68b59';ell(0,-r*.48,r*.36,r*.36);
+  c.fillStyle='#8d97a6';ell(-r*.85,r*.2,r*.45,r*.6);c.fillStyle=GOLD;ell(-r*.85,r*.2,r*.15,r*.2);
+  c.strokeStyle='#dfe6ee';c.lineWidth=r*.16;c.beginPath();c.moveTo(r*.8,r*.4);c.lineTo(r*.8,-r*1.1);c.stroke();
+  c.strokeStyle=GOLD;c.lineWidth=r*.1;c.beginPath();c.moveTo(r*.55,r*.35);c.lineTo(r*1.05,r*.35);c.stroke();
+ }else if(u.t==='hunter'){
+  c.fillStyle='#2f6b3a';c.beginPath();c.arc(0,-r*.5,r*.48,Math.PI,0);c.lineTo(r*.3,-r*.1);c.lineTo(-r*.3,-r*.1);c.fill();
+  c.strokeStyle=GOLD;c.lineWidth=r*.12;c.beginPath();c.arc(r*.5,-r*.1,r*.95,-1.25,1.25);c.stroke();
+  c.strokeStyle='#eee';c.lineWidth=1;c.beginPath();c.moveTo(r*.8,-r*1);c.lineTo(r*.8,r*.8);c.stroke();
+  c.fillStyle='#9a6b35';c.fillRect(-r*.9,-r*.6,r*.25,r*1.1);
+ }else if(u.t==='moon'){
+  c.fillStyle='#f4f1ea';c.beginPath();c.arc(0,-r*.55,r*.48,Math.PI,0);c.lineTo(r*.45,-r*.1);c.lineTo(-r*.45,-r*.1);c.fill();
+  c.strokeStyle='#e9e2d0';c.lineWidth=r*.1;c.beginPath();c.moveTo(-r*.85,r*.9);c.lineTo(-r*.85,-r*1.05);c.stroke();
+  c.fillStyle='#bfe6ff';c.beginPath();c.arc(-r*.85,-r*1.35,r*.32,0,7);c.fill();
+  c.fillStyle=side?CLAY:LAPIS;c.beginPath();c.arc(-r*.72,-r*1.42,r*.26,0,7);c.fill();
+ }else{
+  c.fillStyle='#7c3fb0';c.beginPath();c.moveTo(-r*.45,-r*.7);c.lineTo(r*.45,-r*.7);c.lineTo(0,-r*1.6);c.fill();
+  c.strokeStyle='#6b4a2a';c.lineWidth=r*.12;c.beginPath();c.moveTo(-r*.85,r*.9);c.lineTo(-r*.85,-r*1.1);c.stroke();
+  c.fillStyle='#ffd35a';ell(-r*.85,-r*1.25,r*.22,r*.22);
+ }
+ if(u.boss){c.fillStyle=GOLD;c.beginPath();c.moveTo(-r*.4,-r*.85);c.lineTo(-r*.4,-r*1.25);c.lineTo(-r*.2,-r*1.05);c.lineTo(0,-r*1.35);c.lineTo(r*.2,-r*1.05);c.lineTo(r*.4,-r*1.25);c.lineTo(r*.4,-r*.85);c.fill()}
+ c.restore();
+ if(hero){c.strokeStyle=GOLD;c.lineWidth=2;c.beginPath();c.ellipse(x,y+r*.95,r*1.05,r*.38,0,0,7);c.stroke()}
+ {c.fillStyle=hero?GOLD:'#fff';c.strokeStyle=side?CLAY:LAPIS;c.lineWidth=2;c.beginPath();c.arc(x-r*.95,y+r*.75,8,0,7);c.fill();c.stroke();
+  c.fillStyle='#222';c.font='700 11px Tajawal,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(u.l,x-r*.95,y+r*.78)}
+}
+
+function drawField(){
+ c.fillStyle='#d9b77a';c.fillRect(0,0,W,H);
+ c.fillStyle='#cfa86a';for(let k=0;k<40;k++){const x=(k*97)%W,y=(k*53)%H;ell(x,y,14,4)}
+ c.fillStyle='#4f8fb8';c.fillRect(0,H/2-16,W,32);c.fillStyle='#7fb6d6';c.fillRect(0,H/2-6,W,4);
+ c.fillStyle='#b98f52';[[30,30],[370,30]].forEach(([x,y])=>{for(let s=0;s<3;s++)c.fillRect(x-18+s*6,y-6-s*8+14,36-s*12,8)});
+ c.font='700 13px Tajawal,sans-serif';c.textAlign='center';c.fillStyle='#6b1e12';c.fillText('جيش العدو',W/2,EY-12);
+ c.fillStyle=LAPIS;c.fillText('جيشك',W/2,H-6);
+}
+
+function draw(){
+ drawField();
+ if(B){
+  for(const f of B.fx){c.globalAlpha=f.ttl*4;
+   if(f.t==='mage'){c.fillStyle='rgba(180,110,255,.5)';ell(f.b[0],f.b[1],48,48)}
+   else if(f.t==='archer'){c.strokeStyle='#fff6';c.lineWidth=2;c.beginPath();c.moveTo(...f.a);c.lineTo(...f.b);c.stroke()}
+   else if(f.t==='skill'){c.strokeStyle=f.col;c.lineWidth=5;c.beginPath();c.arc(f.a[0],f.a[1],75*(1-f.ttl)+15,0,7);c.stroke()}
+   else{c.fillStyle='#fff';ell(f.b[0],f.b[1],5,5)}
+   c.globalAlpha=1}
+  for(const u of B.u.filter(u=>u.hp>0).sort((a,b)=>a.y-b.y)){
+   drawUnit(u,u.x,u.y,u.r,u.side);
+   if(u.stun>0){c.fillStyle=GOLD;for(let k=0;k<3;k++)ell(u.x+Math.cos(k*2.1+u.stun*6)*u.r*.7,u.y-u.r*1.4+Math.sin(k*2.1+u.stun*6)*3,3,3)}
+   c.fillStyle='#0007';c.fillRect(u.x-u.r,u.y-u.r*1.9,u.r*2,4);
+   c.fillStyle=u.side?'#e05a3a':'#5ad06a';c.fillRect(u.x-u.r,u.y-u.r*1.9,u.r*2*Math.max(0,u.hp/u.max),4);
+  }
+  return;
+ }
+ c.strokeStyle='#1f4e9c55';c.setLineDash([5,5]);c.lineWidth=1.5;
+ for(let i=0;i<15;i++){const[x,y]=cellXY(i,0);c.strokeRect(x-CW/2+4,y-CH/2+4,CW-8,CH-8)}
+ c.setLineDash([]);
+ for(const e of enemies(S.lv)){const[x,y]=cellXY(e.i,1);drawUnit(e,x,y,rad(e),1);
+  if(e.boss){c.fillStyle='#6b1e12';c.font='700 12px Tajawal,sans-serif';c.textAlign='center';c.fillText('زعيم',x,y+34)}}
+ S.grid.forEach((u,i)=>{if(!u||(drag&&drag.i===i))return;const[x,y]=cellXY(i,0);
+  const p=pops.find(p=>p.i===i),s=p?1+p.ttl:1;drawUnit(u,x,y,rad(u)*s,0)});
+ if(drag){
+  const u=S.grid[drag.i],hot=drag.y<SELL_Y;
+  if(!T[u.t].hero){c.fillStyle=hot?'#a8321ecc':'#a8321e66';c.fillRect(0,H/2-16,W,32)}
+  drawUnit(u,drag.x,drag.y,rad(u)+3,0);
+  if(!T[u.t].hero){c.fillStyle='#fff';c.strokeStyle='#6b1e12';c.lineWidth=3;c.font='700 14px Tajawal,sans-serif';c.textAlign='center';c.textBaseline='middle';const t='اسحب فوق النهر حتى تبيع بـ '+sellValue(u)+' ذهب';c.strokeText(t,W/2,H/2);c.fillText(t,W/2,H/2)}
+ }
+}
+
+const pos=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]};
+const cellAt=(x,y)=>{const col=Math.floor(x/CW),row=Math.floor((y-PY)/CH);return col>=0&&col<COLS&&row>=0&&row<ROWS?row*COLS+col:-1};
+console.assert(cellAt(40,376)===0&&cellAt(40,434)===0&&cellAt(40,436)===5&&cellAt(40,374)===-1,'cellAt');
+const SELL_Y=PY-30,sellValue=u=>5*2**(u.l-1);
+cv.onpointerdown=e=>{if(B)return;const[x,y]=pos(e),i=cellAt(x,y);if(i>=0&&S.grid[i]){drag={i,x,y,sx:x,sy:y};cv.setPointerCapture(e.pointerId)}};
+cv.onpointermove=e=>{if(!drag)return;[drag.x,drag.y]=pos(e);if(Math.hypot(drag.x-drag.sx,drag.y-drag.sy)>8)drag.moved=1};
+cv.onpointercancel=()=>drag=null;
+cv.onpointerup=e=>{
+ if(!drag)return;const[x,y]=pos(e),j=cellAt(x,y),{i,moved}=drag,g=S.grid;drag=null;
+ // only a real tap upgrades; a drag that wanders off and comes back to its own cell does nothing
+ if(j===i&&T[g[i].t].hero&&!moved)return upgradeHero(i);
+ if(y<SELL_Y){
+  if(T[g[i].t].hero)return msg('الأبطال ما ينباعون');
+  const v=sellValue(g[i]);S.gold+=v;msg('بعت '+T[g[i].t].name+' بـ '+v+' ذهب');g[i]=null;save();ui();return;
+ }
+ if(j<0||j===i)return;
+ const m=merge(g[i],g[j]);
+ if(m){g[j]=m;g[i]=null;pops.push({i:j,ttl:.4});msg(T[m.t].name+' صار مستوى '+m.l)}else[g[i],g[j]]=[g[j],g[i]];
+ save();
+};
+
+function loop(t){
+ const dt=Math.min((t-last)/1000||0,.05);last=t;
+ pops=pops.filter(p=>(p.ttl-=dt)>0);
+ if(B)step(dt);draw();requestAnimationFrame(loop);
+}
+let armed=0;
+$('reset').onclick=()=>{
+ if(B)return;
+ if(!armed){armed=1;$('reset').textContent='متأكد؟ اضغط مرة ثانية حتى تمسح تقدّمك';setTimeout(()=>{armed=0;$('reset').textContent='لعبة جديدة'},4000);return}
+ armed=0;$('reset').textContent='لعبة جديدة';S=fresh();save();ui();msg('بدأت لعبة جديدة');
+};
+ui();requestAnimationFrame(loop);
+}</script>
+<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>

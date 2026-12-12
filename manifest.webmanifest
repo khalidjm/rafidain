@@ -1,0 +1,18 @@
+{
+  "name": "سيوف الرافدين",
+  "short_name": "سيوف الرافدين",
+  "description": "لعبة استراتيجية: ادمج الجنود واستدعي الأبطال واربح المعارك",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1f4e9c",
+  "theme_color": "#1f4e9c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
